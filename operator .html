@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <title>Operator paneli</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    body { font-family: system-ui, Arial; max-width: 960px; margin: 0 auto; padding: 16px; }
+    header { display:flex; justify-content:space-between; align-items:center; margin-bottom:16px; }
+    .grid { display:grid; grid-template-columns: 2fr 1fr; gap:16px; }
+    .card { border:1px solid #ddd; border-radius:12px; padding:12px; background:#fff; }
+    button { padding:10px 12px; border-radius:8px; border:1px solid #ccc; cursor:pointer; }
+    button.primary { background:#0a7aff; color:#fff; border:none; }
+    .list { max-height:320px; overflow:auto; }
+    .item { display:flex; justify-content:space-between; padding:8px; border-bottom:1px dashed #ccc; }
+    .muted { color:#666; font-size:13px; }
+    .row { display:flex; gap:8px; }
+    select, input { padding:8px; border:1px solid #ccc; border-radius:8px; width:100%; }
+    .badge { font-weight:600; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="badge">Operator</div>
+      <div class="muted" id="orgInfo"></div>
+    </div>
+    <div class="row" style="align-items:center;">
+      <label style="font-size:13px;">Counter</label>
+      <select id="counter">
+        <option value="1">1</option>
+      </select>
+      <button id="btnNext" class="primary">Keyingisi</button>
+      <button id="btnCall">Chaqirildi</button>
+      <button id="btnDone">Yakunlash</button>
+      <button id="btnCancel">Bekor qilish</button>
+    </div>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row">
+        <div style="flex:2">
+          <div class="muted">Aktiv navbat</div>
+          <div id="current" class="item" style="background:#f7fbff; margin-top:6px; border:1px solid #cfe7ff;">
+            <div>
+              <div id="curCode" class="badge">—</div>
+              <div id="curNote" class="muted">—</div>
+            </div>
+            <div id="curSvc" class="muted">—</div>
+          </div>
+        </div>
+        <div style="flex:1">
+          <div class="muted">Holat</div>
+          <div id="curStatus" class="badge">—</div>
+        </div>
+      </div>
+
+      <div class="muted" style="margin-top:10px;">Kutayotganlar</div>
+      <div id="list" class="list"></div>
+    </div>
+
+    <div class="card">
+      <div class="muted">Statistika</div>
+      <div id="stats"></div>
+    </div>
+  </div>
+
+  <script>
+    const CH = new BroadcastChannel('queue');
+    const LS_KEY = 'queue_state_v1';
+
+    const orgInfo = document.getElementById('orgInfo');
+    const counterSel = document.getElementById('counter');
+    const btnNext = document.getElementById('btnNext');
+    const btnCall = document.getElementById('btnCall');
+    const btnDone = document.getElementById('btnDone');
+    const btnCancel = document.getElementById('btnCancel');
+
+    const current = { item: null };
+
+    function loadState() {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return { seq: { D:0, K:0, A:0 }, queue: [], calls: [], settings: {} };
+      try { return JSON.parse(raw); } catch { return { seq: { D:0, K:0, A:0 }, queue: [], calls: [], settings: {} }; }
+    }
+    function saveState(st) { localStorage.setItem(LS_KEY, JSON.stringify(st)); }
+    function pushUpdate(type, payload) { CH.postMessage({ type, payload, ts: Date.now() }); }
+
+    function renderOrg() {
+      const s = loadState().settings || {};
+      orgInfo.textContent = [s.orgName, s.orgPhone].filter(Boolean).join(' • ');
+    }
+
+    function renderList() {
+      const st = loadState();
+      const waiting = st.queue.filter(q => q.status === 'waiting');
+      const list = document.getElementById('list');
+      list.innerHTML = waiting.map(q => `
+        <div class="item">
+          <div>
+            <div class="badge">${q.code}</div>
+            <div class="muted">${q.note || ''}</div>
+          </div>
+          <div class="muted">${q.service}</div>
+        </div>
+      `).join('');
+      document.getElementById('stats').textContent =
+        `Jami: ${st.queue.length}, Kutayotgan: ${waiting.length}, Chaqirilgan: ${st.queue.filter(q=>q.status==='called').length}, Yakunlangan: ${st.queue.filter(q=>q.status==='done').length}`;
+    }
+
+    function setCurrent(item) {
+      current.item = item || null;
+      document.getElementById('curCode').textContent = item ? item.code : '—';
+      document.getElementById('curNote').textContent = item ? (item.note || '') : '—';
+      document.getElementById('curSvc').textContent = item ? item.service : '—';
+      document.getElementById('curStatus').textContent = item ? item.status : '—';
+    }
+
+    function takeNext() {
+      const st = loadState();
+      const idx = st.queue.findIndex(q => q.status === 'waiting');
+      if (idx === -1) { alert('Kutayotgan navbat yo‘q'); return; }
+      const item = st.queue[idx];
+      item.status = 'in_progress';
+      item.counter = counterSel.value;
+      st.queue[idx] = item;
+      saveState(st);
+      setCurrent(item);
+      pushUpdate('queue:next', { item });
+      renderList();
+    }
+
+    function markStatus(status) {
+      const st = loadState();
+      if (!current.item) { alert('Aktiv navbat yo‘q'); return; }
+      const idx = st.queue.findIndex(q => q.code === current.item.code);
+      if (idx === -1) return;
+      st.queue[idx].status = status;
+      st.queue[idx].counter = counterSel.value;
+      saveState(st);
+      setCurrent(st.queue[idx]);
+      renderList();
+      pushUpdate('queue:status', { item: st.queue[idx] });
+
+      // >>> Telegramga yuborish qo‘shildi <<<
+      if (status === 'called') {
+        const token = "6982506852:AAFURAl6Xh3qJFXCvGGfcjW4uzIlo9OvrUo";   // BotFather bergan tokenni shu yerga yozing
+        const chatId = "t.me/navbattest";    // Guruh yoki kanal chat_id ni shu yerga yozing
+        const msg = `Navbat raqami ${st.queue[idx].code} chaqirildi. Counter: ${st.queue[idx].counter}`;
+
+        fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: chatId,
+            text: msg
+          })
+        })
+        .then(res => res.json())
+        .then(data => {
+          console.log("Telegramga yuborildi:", data);
+        })
+        .catch(err => {
+          console.error("Telegramga yuborishda xato:", err);
+        });
+      }
+    }
+
+    btnNext.onclick = takeNext;
+    btnCall.onclick = () => markStatus('called');
+    btnDone.onclick = () => { markStatus('done'); setCurrent(null); };
+    btnCancel.onclick = () => { markStatus('cancelled'); setCurrent(null); };
+
+    CH.onmessage = (ev) => {
+      renderOrg(); renderList();
+      const st = loadState();
+      if (current.item) {
+        const idx = st.queue.findIndex(q => q.code === current.item.code);
+        setCurrent(idx !== -1 ? st.queue[idx] : null);
+      }
+    };
+
+    // init
+    renderOrg(); renderList();
+  </script>
+</body>
+</html>

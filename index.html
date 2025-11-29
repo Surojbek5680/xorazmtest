@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <title>Zamonaviy navbat tizimi</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    :root{
+      --bg1:#0a0f2c; --bg2:#1a2747; --primary:#0a7aff; --primary-d:#0666cc;
+      --panel:#121a2f; --panel-2:#0f1a30; --text:#eaf2ff; --muted:#a8b3cf;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0; font-family:system-ui, Arial;
+      background: radial-gradient(1200px 600px at 10% 10%, #0d1538 0%, var(--bg1) 40%, var(--bg2) 100%);
+      color:var(--text);
+    }
+    nav{
+      display:flex; backdrop-filter:saturate(140%) blur(8px);
+      background:rgba(10,122,255,0.25); border-bottom:1px solid rgba(255,255,255,0.1);
+      position:sticky; top:0; z-index:10;
+    }
+    nav button{
+      flex:1; padding:14px 16px; border:none; background:transparent; color:#fff;
+      font-size:15px; cursor:pointer; transition:.2s;
+    }
+    nav button.active{ background:rgba(10,122,255,0.35); }
+    main{ max-width:1100px; margin:0 auto; padding:20px; }
+    section{ display:none; }
+    section.active{ display:block; }
+
+    .grid{ display:grid; gap:16px; }
+    .grid-2{ grid-template-columns: 2fr 1fr; }
+    .card{
+      background:var(--panel); border:1px solid rgba(255,255,255,0.08);
+      border-radius:16px; padding:16px;
+    }
+    h2,h3{ margin:0 0 12px 0 }
+    label{ font-size:13px; color:var(--muted); display:block; margin-bottom:6px }
+    select, input, textarea, button{
+      width:100%; padding:10px; border-radius:12px; border:1px solid rgba(255,255,255,0.12);
+      background:rgba(255,255,255,0.06); color:#fff; font-size:14px;
+    }
+    button{ background:var(--primary); border:none; cursor:pointer }
+    button:hover{ background:var(--primary-d) }
+
+    .row{ display:flex; gap:8px; align-items:center }
+    .row > *{ flex:1 }
+    .list{ max-height:320px; overflow:auto }
+    .item{
+      display:flex; justify-content:space-between; padding:10px;
+      border-bottom:1px dashed rgba(255,255,255,0.12);
+    }
+    .badge{ font-weight:700; letter-spacing:.5px }
+
+    /* Monitor */
+    .monitor{ display:grid; grid-template-columns: 2fr 1fr; gap:16px }
+    .panel{ background:var(--panel-2); border:1px solid rgba(255,255,255,0.08); border-radius:16px; padding:16px }
+    .title{ font-weight:600; color:#cfe1ff; margin-bottom:8px }
+    .called-list{ display:grid; grid-template-columns: repeat(3,1fr); gap:12px }
+    .called-card{ background:#0d1833; border:1px solid #1e2a46; border-radius:12px; padding:16px }
+    .code{ font-size:32px; font-weight:800 }
+    .svc{ font-size:14px; color:#9fb4d9 }
+    .counter{ font-size:16px; color:#e3f0ff }
+    .len{ font-size:56px; font-weight:900; text-align:center }
+
+    .muted{ color:var(--muted) }
+    .receipt{ white-space:pre; font-family:monospace; border:1px dashed rgba(255,255,255,0.2); border-radius:12px; padding:12px; margin-top:12px }
+  </style>
+</head>
+<body>
+  <nav>
+    <button class="active" data-tab="ticket">Ticket</button>
+    <button data-tab="operator">Operator</button>
+    <button data-tab="monitor">Monitor</button>
+  </nav>
+
+  <main>
+    <!-- Ticket -->
+    <section id="ticket" class="active">
+      <h2>Navbat olish</h2>
+      <div class="grid">
+        <div class="card">
+          <label>Xizmat turi</label>
+          <select id="tk_service">
+            <option value="D">Donor qabul (D)</option>
+            <option value="K">Konsultatsiya (K)</option>
+            <option value="A">Admin/ro‘yxat (A)</option>
+          </select>
+          <label style="margin-top:8px;">Izoh (ixtiyoriy)</label>
+          <textarea id="tk_note" rows="2" placeholder="Qisqa izoh"></textarea>
+          <div class="row" style="margin-top:10px;">
+            <button id="tk_take">Navbat chiptasini olish</button>
+            <button id="tk_print">Chekni chop etish</button>
+          </div>
+          <div id="tk_receipt" class="receipt" style="display:none;"></div>
+        </div>
+
+        <div class="card">
+          <h3>Olingan navbatlar</h3>
+          <div id="tk_list" class="list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Operator -->
+    <section id="operator">
+      <h2>Operator paneli</h2>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="row">
+            <div>
+              <label>Counter</label>
+              <select id="op_counter">
+                <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+              </select>
+            </div>
+            <div class="row" style="gap:6px;">
+              <button id="op_next">Keyingisi</button>
+              <button id="op_call">Chaqirildi</button>
+              <button id="op_done">Yakunlash</button>
+              <button id="op_cancel">Bekor qilish</button>
+            </div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <div class="muted">Aktiv navbat</div>
+            <div class="item" style="background:#0d1533;">
+              <div>
+                <div id="op_cur_code" class="badge">—</div>
+                <div id="op_cur_note" class="muted">—</div>
+              </div>
+              <div id="op_cur_svc" class="muted">—</div>
+            </div>
+            <div class="muted" style="margin-top:6px;">Holat: <span id="op_cur_status" class="badge">—</span></div>
+          </div>
+
+          <div style="margin-top:12px;">
+            <div class="muted">Kutayotganlar</div>
+            <div id="op_wait_list" class="list"></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Statistika</h3>
+          <div id="op_stats" class="muted"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Monitor -->
+    <section id="monitor">
+      <h2>Qon quyish Markazi</h2>
+      <div class="monitor">
+        <div class="panel">
+          <div class="title">So‘nggi chaqirilganlar</div>
+          <div id="mn_called" class="called-list"></div>
+        </div>
+        <div class="panel">
+          <div class="title">Navbat uzunligi</div>
+          <div id="mn_len" class="len">0</div>
+        </div>
+      </div>
+      <div class="muted" style="margin-top:8px;">Ish vaqti 8:30 dan soat 15:30 gacha </div>
+      <div class="muted" style="margin-top:8px;">Obed 12:30 dan 13:00 gacha </div>
+      <div class="muted" style="margin-top:8px;">Shanba kuni ish vaqti 8:30 dan  12:00 gacha</div>
+    </section>
+  </main>
+
+  <script>
+    // Tab switching
+    document.querySelectorAll('nav button').forEach(btn=>{
+      btn.onclick=()=>{
+        document.querySelectorAll('nav button').forEach(b=>b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('section').forEach(s=>s.classList.remove('active'));
+        document.getElementById(btn.dataset.tab).classList.add('active');
+      };
+    });
+
+    // Optional: Telegram sozlamalari (agar xabar yuborishni xohlasangiz to‘ldiring)
+    const TG_TOKEN = "";  // masalan: 123456789:ABCDEF...
+    const TG_CHAT_ID = ""; // masalan: -1001234567890 (kanal/guruh)
+
+    const CH = new BroadcastChannel('queue');
+    const LS_KEY = 'queue_state_v1';
+
+    function loadState(){
+      const raw = localStorage.getItem(LS_KEY);
+      if(!raw) return { seq:{D:0, K:0, A:0}, queue:[] };
+      try { return JSON.parse(raw); } catch { return { seq:{D:0, K:0, A:0}, queue:[] }; }
+    }
+    function saveState(st){ localStorage.setItem(LS_KEY, JSON.stringify(st)); }
+    function pushUpdate(type, payload){ CH.postMessage({ type, payload, ts: Date.now() }); }
+
+    // -------- Ticket --------
+    const tk_service = document.getElementById('tk_service');
+    const tk_note = document.getElementById('tk_note');
+    const tk_take = document.getElementById('tk_take');
+    const tk_print = document.getElementById('tk_print');
+    const tk_receipt = document.getElementById('tk_receipt');
+    const tk_list = document.getElementById('tk_list');
+
+    function renderTicketList(){
+      const st = loadState();
+      tk_list.innerHTML = st.queue.map(it=>{
+        const t = new Date(it.createdAt);
+        return `<div class="item">
+          <div><div class="badge">${it.code}</div><div class="muted">${it.note||''}</div></div>
+          <div class="muted">${it.service} • ${t.toLocaleTimeString()}</div>
+        </div>`;
+      }).join('');
+    }
+
+    function buildReceipt(item){
+      const t = new Date(item.createdAt);
+      return [
+        '******** NAVBAT CHIPTASI ********',
+        `Xizmat: ${item.service}`,
+        `Raqam:  ${item.code}`,
+        item.note ? `Izoh:   ${item.note}` : '',
+        '---------------------------------',
+        `Vaqt:   ${t.toLocaleDateString()} ${t.toLocaleTimeString()}`,
+        '*********************************',
+        'Operator chaqirguncha kuting.'
+      ].filter(Boolean).join('\n');
+    }
+
+    let lastTicketText = 'Qon quyish xizmati';
+    tk_take.onclick = ()=>{
+      const st = loadState();
+      const s = tk_service.value;
+      const next = (st.seq[s]||0) + 1;
+      st.seq[s] = next;
+      const code = `${s}${String(next).padStart(3,'0')}`;
+      const item = { code, service:s, note: tk_note.value.trim(), status:'waiting', createdAt: Date.now() };
+      st.queue.push(item);
+      saveState(st);
+      pushUpdate('queue:new', { item });
+
+      const r = buildReceipt(item);
+      lastTicketText = r;
+      tk_receipt.textContent = r;
+      tk_receipt.style.display = 'block';
+      renderTicketList();
+    };
+
+    tk_print.onclick = ()=>{
+      if(!lastTicketText) return;
+      const w = window.open('', 'print', 'width=400,height=600');
+      w.document.write(`<pre>${lastTicketText}</pre><script>window.onload=()=>window.print();<\/script>`);
+      w.document.close();
+    };
+
+    // -------- Operator --------
+    const op_counter = document.getElementById('op_counter');
+    const op_next = document.getElementById('op_next');
+    const op_call = document.getElementById('op_call');
+    const op_done = document.getElementById('op_done');
+    const op_cancel = document.getElementById('op_cancel');
+    const op_cur_code = document.getElementById('op_cur_code');
+    const op_cur_note = document.getElementById('op_cur_note');
+    const op_cur_svc = document.getElementById('op_cur_svc');
+    const op_cur_status = document.getElementById('op_cur_status');
+    const op_wait_list = document.getElementById('op_wait_list');
+    const op_stats = document.getElementById('op_stats');
+
+    let current = null;
+
+    function renderOperator(){
+      const st = loadState();
+      const waiting = st.queue.filter(q=>q.status==='waiting');
+      op_wait_list.innerHTML = waiting.map(q=>`<div class="item"><div class="badge">${q.code}</div><div class="muted">${q.service}</div></div>`).join('');
+      op_stats.textContent = `Jami: ${st.queue.length} • Kutayotgan: ${waiting.length} • Chaqirilgan: ${st.queue.filter(q=>q.status==='called').length} • Yakunlangan: ${st.queue.filter(q=>q.status==='done').length}`;
+      if(current){
+        const idx = st.queue.findIndex(q=>q.code===current.code);
+        const cur = idx!==-1 ? st.queue[idx] : null;
+        op_cur_code.textContent = cur ? cur.code : '—';
+        op_cur_note.textContent = cur ? (cur.note||'') : '—';
+        op_cur_svc.textContent = cur ? cur.service : '—';
+        op_cur_status.textContent = cur ? cur.status : '—';
+        if(!cur) current=null;
+      } else {
+        op_cur_code.textContent = '—';
+        op_cur_note.textContent = '—';
+        op_cur_svc.textContent = '—';
+        op_cur_status.textContent = '—';
+      }
+    }
+
+    function takeNext(){
+      const st = loadState();
+      const idx = st.queue.findIndex(q=>q.status==='waiting');
+      if(idx===-1){ alert('Kutayotgan navbat yo‘q'); return; }
+      st.queue[idx].status = 'in_progress';
+      st.queue[idx].counter = op_counter.value;
+      saveState(st);
+      current = st.queue[idx];
+      pushUpdate('queue:next', { item: st.queue[idx] });
+      renderOperator(); renderMonitor();
+    }
+
+    function markStatus(status){
+      const st = loadState();
+      if(!current){ alert('Aktiv navbat yo‘q'); return; }
+      const idx = st.queue.findIndex(q=>q.code===current.code);
+      if(idx===-1) return;
+      st.queue[idx].status = status;
+      st.queue[idx].counter = op_counter.value;
+      saveState(st);
+      current = st.queue[idx];
+      pushUpdate('queue:status', { item: st.queue[idx] });
+      if(status==='done' || status==='cancelled') current = null;
+      renderOperator(); renderMonitor();
+
+      // Telegramga yuborish (ixtiyoriy): token va chat_id to‘ldirilgan bo‘lsa yuboradi
+      if(status==='called' && TG_TOKEN && TG_CHAT_ID){
+        const msg = `Navbat raqami ${st.queue[idx].code} chaqirildi. Counter: ${st.queue[idx].counter}`;
+        fetch(`https://api.telegram.org/bot${TG_TOKEN}/sendMessage`,{
+          method:"POST",
+          headers:{ "Content-Type":"application/json" },
+          body: JSON.stringify({ chat_id: TG_CHAT_ID, text: msg })
+        }).catch(console.error);
+      }
+    }
+
+    op_next.onclick = takeNext;
+    op_call.onclick = ()=>markStatus('called');
+    op_done.onclick = ()=>markStatus('done');
+    op_cancel.onclick = ()=>markStatus('cancelled');
+
+    // -------- Monitor --------
+    const mn_called = document.getElementById('mn_called');
+    const mn_len = document.getElementById('mn_len');
+    let lastSpoken = null;
+
+    function speakUz(text){
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'uz-UZ';
+      u.rate = 1;
+      speechSynthesis.speak(u);
+    }
+
+    function renderMonitor(){
+      const st = loadState();
+      const called = st.queue
+        .filter(q=>q.status==='called' || q.status==='in_progress')
+        .sort((a,b)=>b.createdAt - a.createdAt)
+        .slice(0,6);
+
+      mn_called.innerHTML = called.map(c=>`
+        <div class="called-card">
+          <div class="code">${c.code}</div>
+          <div class="svc">Xizmat: ${c.service}</div>
+          <div class="counter">Counter: ${c.counter||'-'}</div>
+        </div>
+      `).join('');
+
+      const waitingLen = st.queue.filter(q=>q.status==='waiting').length;
+      mn_len.textContent = waitingLen;
+
+      // Ovoz faqat eng so‘nggi yangilangan uchun
+      if(called.length>0){
+        const latest = called[0];
+        if(lastSpoken !== latest.code){
+          lastSpoken = latest.code;
+          speakUz(`Navbat raqami ${latest.code}, iltimos ${latest.counter||'operator'} yoniga keling`);
+        }
+      }
+    }
+
+    // Broadcast yangilanishlari
+    CH.onmessage = ()=>{ renderTicketList(); renderOperator(); renderMonitor(); };
+
+    // Fallback refresh
+    setInterval(()=>{ renderOperator(); renderMonitor(); }, 3000);
+
+    // Init
+    renderTicketList(); renderOperator(); renderMonitor();
+  </script>
+</body>
+</html>

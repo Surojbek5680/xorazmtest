@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <title>Monitor paneli</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    html, body { height:100%; }
+    body { font-family: system-ui, Arial; margin:0; background:#0b1220; color:#eaf2ff; }
+    .wrap { display:flex; flex-direction:column; height:100%; }
+    header { display:flex; justify-content:space-between; align-items:center; padding:16px 24px; background:#0e1726; }
+    .brand { font-size:22px; font-weight:700; }
+    .muted { color:#a8b3cf; }
+    .main { flex:1; display:grid; grid-template-columns: 2fr 1fr; gap:16px; padding:16px; }
+    .panel { background:#111a2f; border-radius:16px; padding:16px; }
+    .title { font-weight:600; margin-bottom:8px; color:#cfe1ff; }
+    .list { display:grid; grid-template-columns: repeat(3, 1fr); gap:12px; }
+    .card { background:#0f1a30; border:1px solid #1e2a46; border-radius:12px; padding:16px; }
+    .code { font-size:36px; font-weight:800; letter-spacing:1px; }
+    .svc { font-size:14px; color:#9fb4d9; }
+    .counter { font-size:16px; color:#e3f0ff; }
+    .len { font-size:64px; font-weight:900; text-align:center; }
+    footer { padding:12px 16px; text-align:center; color:#8fa4c8; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div class="brand" id="brand">Qon xizmati</div>
+      <div class="muted" id="orgLine">—</div>
+    </header>
+    <div class="main">
+      <div class="panel">
+        <div class="title">So'nggi chaqirilganlar</div>
+        <div id="called" class="list"></div>
+      </div>
+      <div class="panel">
+        <div class="title">Navbat uzunligi</div>
+        <div id="len" class="len">0</div>
+      </div>
+    </div>
+    <footer id="footer">—</footer>
+  </div>
+
+  <script>
+    const CH = new BroadcastChannel('queue');
+    const LS_KEY = 'queue_state_v1';
+    let lastSpoken = null; // oxirgi aytilgan raqam
+
+    function loadState() {
+      const raw = localStorage.getItem(LS_KEY);
+      if (!raw) return { seq: { D:0, K:0, A:0 }, queue: [], calls: [], settings: {} };
+      try { return JSON.parse(raw); } catch { return { seq: { D:0, K:0, A:0 }, queue: [], calls: [], settings: {} }; }
+    }
+
+    function speakUzbek(text) {
+      const utter = new SpeechSynthesisUtterance(text);
+      utter.lang = 'uz-UZ'; // Uzbek tili
+      speechSynthesis.speak(utter);
+    }
+
+    function render() {
+      const st = loadState();
+      const set = st.settings || {};
+      document.getElementById('brand').textContent = set.orgName || 'Qon quyish Markazi';
+      document.getElementById('orgLine').textContent = [set.orgPhone, set.orgAddr].filter(Boolean).join(' • ') || '—';
+      document.getElementById('footer').textContent = set.brandLine || '';
+
+      const called = st.queue
+        .filter(q => q.status === 'called' || q.status === 'in_progress')
+        .sort((a,b) => b.createdAt - a.createdAt)
+        .slice(0, 6);
+
+      document.getElementById('called').innerHTML = called.map(c => `
+        <div class="card">
+          <div class="code">${c.code}</div>
+          <div class="svc">Xizmat: ${c.service}</div>
+          <div class="counter">Counter: ${c.counter || '-'}</div>
+        </div>
+      `).join('');
+
+      const waitingLen = st.queue.filter(q => q.status === 'waiting').length;
+      document.getElementById('len').textContent = waitingLen;
+
+      // Ovoz chiqarish: faqat eng oxirgi chaqirilgan raqam uchun
+      if (called.length > 0) {
+        const latest = called[0];
+        if (lastSpoken !== latest.code) {
+          lastSpoken = latest.code;
+          speakUzbek(`Navbat raqami ${latest.code} iltimos ${latest.counter || 'operator'} yoniga keling`);
+        }
+      }
+    }
+
+    CH.onmessage = () => render();
+    setInterval(render, 3000); // fallback refresh
+    render();
+  </script>
+</body>
+</html>
